@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusCart Live Demo</title>
+<style>
+  :root { --navy:#15264a; --teal:#2e7f7c; --cream:#f9f6f1; --blue:#e3edf6; --amber:#b67821; --sand:#f5e9d2; --mint:#dceeec; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--cream); color:var(--navy); font:18px/1.45 Inter,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:20px 24px 60px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:30px; }
+  h2 { font-size:20px; margin:0 0 12px; }
+  nav { display:flex; gap:8px; margin:18px 0; flex-wrap:wrap; }
+  button, select, input { font:inherit; border-radius:8px; border:1px solid #c5cfdd; padding:8px 16px; background:#fff; color:var(--navy); }
+  button { cursor:pointer; }
+  button:hover { border-color:var(--teal); }
+  button.on, button.main { background:var(--navy); border-color:var(--navy); color:#fff; }
+  button.warn { background:var(--amber); border-color:var(--amber); color:#fff; }
+  .card { background:#fff; border-radius:12px; padding:20px; margin-bottom:16px; overflow-x:auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; }
+  .grid .card { margin:0; }
+  table { border-collapse:collapse; width:100%; font-size:16px; }
+  th { background:var(--navy); color:#fff; text-align:left; padding:7px 10px; white-space:nowrap; }
+  td { padding:7px 10px; border-bottom:1px solid var(--blue); }
+  pre { background:var(--blue); border-radius:8px; padding:14px; font-size:14px; overflow-x:auto; margin:0 0 14px; white-space:pre-wrap; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  input[type=number] { width:110px; }
+  .result { border-radius:10px; padding:16px; margin-top:12px; }
+  .good { background:var(--mint); } .bad { background:var(--sand); }
+  .step { display:inline-block; background:var(--teal); color:#fff; border-radius:6px; padding:4px 10px; margin:3px 4px 3px 0; font-size:14px; }
+  .step.stop { background:var(--amber); }
+  .bar { display:grid; grid-template-columns:130px 1fr 80px; gap:10px; align-items:center; margin-bottom:8px; }
+  .bar div div { background:var(--teal); height:26px; border-radius:0 6px 6px 0; }
+  .score { font-size:34px; font-weight:700; color:var(--teal); margin-bottom:10px; }
+  details { margin-top:14px; border-top:1px solid var(--blue); padding-top:12px; }
+  details summary { cursor:pointer; color:var(--teal); font-weight:700; }
+  details p { margin:12px 0 0; }
+  .say { background:var(--sand); border-left:6px solid var(--amber); border-radius:8px; padding:12px 16px; margin:0 0 14px; font-size:20px; }
+  .say b { display:block; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--amber); }
+  td code { font-size:14px; }
+  details table { margin-top:12px; }
+  .flow { display:flex; gap:10px; align-items:stretch; justify-content:center; flex-wrap:wrap; margin:6px 0; }
+  .flow div { flex:1; min-width:180px; background:var(--navy); color:#fff; border-radius:10px; padding:14px; text-align:center; }
+  .flow b { display:block; }
+  .flow span { align-self:center; font-size:28px; color:var(--teal); }
+  h3 { font-size:15px; margin:14px 0 6px; color:var(--teal); text-transform:uppercase; letter-spacing:.04em; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>CampusCart <small style="color:var(--teal);font-size:18px">live database demo</small></h1>
+    <button id="reset">Reset data</button>
+  </header>
+  <nav id="nav"></nav>
+  <section id="view"></section>
+</main>
+<script>
+const view = document.getElementById("view");
+const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money = c => "$" + (c / 100).toFixed(2);
+const get = url => fetch(url).then(r => r.json());
+const post = (url, body = {}) => fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}).then(r => r.json());
+
+// Columns ending in "Cents" are shown as dollars.
+function table({columns, rows}) {
+  const head = columns.map(c => `<th>${esc(c.replace(/Cents$/, ""))}</th>`).join("");
+  const body = rows.map(r => `<tr>${r.map((v, i) => `<td>${columns[i].endsWith("Cents") ? money(v) : esc(v)}</td>`).join("")}</tr>`).join("");
+  return `<table><tr>${head}</tr>${body || `<tr><td colspan="${columns.length}">No rows</td></tr>`}</table>`;
+}
+
+const code = sql => `<pre>${esc(sql)}</pre>`;
+const say = text => `<div class="say"><b>In plain words</b>${esc(text)}</div>`;
+const lines = list => `<details><summary>Read the SQL line by line</summary><table><tr><th>SQL</th><th>Meaning</th></tr>${
+  list.map(([sql, meaning]) => `<tr><td><code>${esc(sql)}</code></td><td>${esc(meaning)}</td></tr>`).join("")}</table></details>`;
+const why = list => `<details><summary>Why it works this way</summary>${list.map(([q, a]) => `<p><b>${esc(q)}</b><br>${esc(a)}</p>`).join("")}</details>`;
+const picker = (items, selected) =>
+  `<div class="row">${items.map((x, i) => `<button class="${i === selected ? "on" : ""}" data-i="${i}">${x.name}</button>`).join("")}</div>`;
+
+let report = 0, picked = 0;
+const pages = {
+  async "1. Intro"() {
+    const grid = (columns, rows) => table({columns, rows});
+    view.innerHTML = `
+      <div class="card"><h2>What is SQLite?</h2>
+        ${say("SQLite is a small database that lives in a single file. There is no server to install or log into. The app just opens the file. SQL is the language, and SQLite is one database that speaks it.")}
+        <h3>Why we used it</h3>
+        ${grid(["Reason", "What it means for this demo"], [
+          ["No setup", "Nothing to install or configure on presentation day"],
+          ["Works offline", "No Wi-Fi or database server that can fail"],
+          ["Easy to reset", "One click returns to the same starting data"],
+          ["Real database features", "Tables, keys, rules, joins and transactions"]])}
+        <h3>Where it is used in real life</h3>
+        <p>Inside phones, web browsers and many apps, to store data on the device.</p>
+      </div>
+
+      <div class="card"><h2>What if a real store used it?</h2>
+        ${say("A very small shop with light traffic could. A busy store should not: SQLite allows one writer at a time and has no user accounts. We would move to a server database such as PostgreSQL or SQL Server.")}
+        ${grid(["", "SQLite", "PostgreSQL / SQL Server"], [
+          ["Setup", "One file", "A database server"],
+          ["Many people ordering", "One write at a time", "Many writes at once"],
+          ["User permissions", "None built in", "Accounts and roles"],
+          ["Best for", "Apps, prototypes, demos", "Busy shared systems"]])}
+      </div>
+
+      <div class="card"><h2>The software engineering to make it real</h2>
+        ${say("The database is one layer. A real store puts a backend in the middle, so customers never touch the database directly.")}
+        <div class="flow">
+          <div><b>Website or app</b>Customers browse and buy</div><span>→</span>
+          <div><b>Backend API</b>Checks logins and rules</div><span>→</span>
+          <div><b>Server database</b>Our seven tables</div>
+        </div>
+        <p style="text-align:center">The backend also talks to a <b>payment provider</b> (such as Stripe), so we never store card numbers.</p>
+        ${grid(["What to build", "What it does"], [
+          ["Backend API", "The only part allowed to read or change the database"],
+          ["Website or mobile app", "Product pages, cart and checkout"],
+          ["Logins and roles", "Customers see only their orders; only staff change prices"],
+          ["Payments", "Confirm money arrived before marking it Captured; support refunds"],
+          ["Safe checkout under load", "Keep our transaction, and stop a double click making two orders"],
+          ["Security", "Encrypted connections, hashed passwords, parameterized queries"],
+          ["Testing", "Automated tests, including many buyers at the same moment"],
+          ["Database migrations", "Change tables later without losing data"],
+          ["Backups and monitoring", "Recover from mistakes and notice failures early"],
+          ["Hosting and releases", "Run it in the cloud and ship updates safely"]])}
+        <h3>What carries over, and what changes</h3>
+        <p><b>Carries over:</b> the seven tables, the relationships, the rules and the all-or-nothing checkout.</p>
+        <p><b>Changes:</b> SQLite-only commands such as PRAGMA, BEGIN IMMEDIATE and changes() are rewritten, and dates become real date columns.</p>
+        <p><i>This is the plan for a real version. We built the database, not the store.</i></p>
+      </div>`;
+  },
+
+  async "2. Tables"() {
+    const data = await get("/api/tables");
+    const t = data[picked];
+    view.innerHTML = `${picker(data, picked)}
+      <div class="card"><h2>${t.name} · ${t.rows.length} rows</h2>
+        ${say(t.notes.say)}
+        <h3>How the table is created</h3>${code(t.create)}
+        <h3>Query for the rows below</h3>${code(t.sql)}
+        ${table(t)}
+        ${lines(t.notes.lines)}${why(t.notes.ask)}</div>`;
+    view.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { picked = +b.dataset.i; show("2. Tables"); });
+  },
+
+  async "3. Reports"() {
+    const data = await get("/api/reports");
+    const r = data[report];
+    const max = Math.max(...r.rows.map(x => x[1]), 1);
+    const result = report === 0
+      ? r.rows.map(([name, v]) => `<div class="bar"><span>${esc(name)}</span><div><div style="width:${v / max * 100}%"></div></div><b>${money(v)}</b></div>`).join("")
+        + `<p><b>Total ${money(r.rows.reduce((s, x) => s + x[1], 0))}</b></p>`
+      : table(r);
+    view.innerHTML = `${picker(data, report)}
+      <div class="card"><h2>${r.name}</h2>${say(r.notes.say)}<h3>Query</h3>${code(r.sql)}<h3>Result</h3>${result}${lines(r.notes.lines)}${why(r.notes.ask)}</div>`;
+    view.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { report = +b.dataset.i; show("3. Reports"); });
+  },
+
+  async "4. Checkout"() {
+    const [tables, logic] = await Promise.all([get("/api/tables"), get("/api/logic")]);
+    const rows = name => tables.find(t => t.name === name).rows;
+    view.innerHTML = `<div class="card"><h2>Commit or roll back</h2>${say(logic.checkoutNotes.say)}
+        <div class="row">
+          <select id="c">${rows("Customer").map(r => `<option value="${r[0]}">${esc(r[1])}</option>`).join("")}</select>
+          <select id="p">${rows("Product").map(r => `<option value="${r[0]}">${esc(r[1])}</option>`).join("")}</select>
+          <input id="q" type="number" value="2">
+          <button class="main" id="buy">Place order</button>
+          <button class="warn" id="many">Try 999</button>
+        </div><div id="out"></div>
+        <h3 id="sqltitle">The SQL logic</h3><div id="sql">${code(logic.checkout)}</div>${lines(logic.checkoutNotes.lines)}${why(logic.checkoutNotes.ask)}</div>
+      <div class="card"><h2>History keeps the sale price</h2>${say(logic.priceNotes.say)}
+        <div class="row"><button class="main" id="raise">Raise the mouse price by $5</button></div>
+        <h3>The SQL</h3>${code(logic.price)}<div id="prices"></div>${lines(logic.priceNotes.lines)}${why(logic.priceNotes.ask)}</div>`;
+    const $ = id => document.getElementById(id);
+    const buy = async quantity => {
+      const r = await post("/api/checkout", {customer:$("c").value, product:$("p").value, quantity});
+      if (r.error) { $("out").innerHTML = `<div class="result bad">${esc(r.error)}</div>`; return; }
+      $("sqltitle").textContent = "The SQL that just ran";
+      $("sql").innerHTML = code(r.sql);
+      $("out").innerHTML = `<div class="result ${r.ok ? "good" : "bad"}"><h2>${r.ok ? "✓" : "✗"} ${esc(r.message)}</h2>
+        ${r.steps.map(s => `<span class="step ${s === "ROLLBACK" ? "stop" : ""}">${esc(s)}</span>`).join("")}
+        <p>Stock: <b>${r.before.stock} → ${r.after.stock}</b> &nbsp; Orders: <b>${r.before.orders} → ${r.after.orders}</b></p></div>`;
+    };
+    $("buy").onclick = () => buy($("q").value);
+    $("many").onclick = () => { $("q").value = 999; buy(999); };
+    $("raise").onclick = async () => { $("prices").innerHTML = table(await post("/api/price")); };
+  },
+
+  async "5. Checks"() {
+    view.innerHTML = `<div class="card"><h2>12 validation checks (run on a throwaway copy)</h2><div id="intro"></div>
+      <div class="row"><button class="main" id="run">Run all checks</button></div><div id="out"></div></div>`;
+    get("/api/checks").then(c => { const el = document.getElementById("intro"); if (el) el.innerHTML = say(c.say); });
+    document.getElementById("run").onclick = async () => {
+      const r = (await get("/api/checks")).results;
+      document.getElementById("out").innerHTML = `<div class="score">${r.filter(x => x.passed).length} of ${r.length} passed</div>` +
+        r.map(x => `<div class="result ${x.passed ? "good" : "bad"}"><h2>${x.passed ? "✓" : "✗"} ${esc(x.name)}</h2>
+          ${say(x.why)}<p><b>${esc(x.group)}.</b> Database said: ${esc(x.detail)}</p>${code(x.sql)}</div>`).join("");
+    };
+  },
+
+  async "6. Challenges & takeaways"() {
+    const w = await get("/api/wrapup");
+    view.innerHTML = `<div class="card"><h2>Challenges faced and solutions applied</h2>${say(w.say)}
+        ${w.challenges.map(([title, problem, fix, sql], i) => `<details><summary>${i + 1}. ${esc(title)}</summary>
+          <p><b>Challenge:</b> ${esc(problem)}</p><p><b>Solution:</b> ${esc(fix)}</p><h3>SQL</h3>${code(sql)}</details>`).join("")}</div>
+      <div class="card"><h2>Key takeaways</h2><ol>${w.takeaways.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>
+      <div class="card"><h2>Recommendations</h2>
+        ${table({columns:["Next step", "Why"], rows:w.next})}</div>`;
+  },
+};
+
+const nav = document.getElementById("nav");
+let current = "1. Intro";
+function show(name) {
+  current = name;
+  [...nav.children].forEach(b => b.className = b.textContent === name ? "on" : "");
+  pages[name]();
+}
+Object.keys(pages).forEach(name => {
+  const b = document.createElement("button");
+  b.textContent = name;
+  b.onclick = () => show(name);
+  nav.append(b);
+});
+document.getElementById("reset").onclick = async () => { await post("/api/reset"); show(current); };
+show(current);
+</script>
+</body>
+</html>
