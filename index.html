@@ -45,6 +45,9 @@
   .flow div { flex:1; min-width:180px; background:var(--navy); color:#fff; border-radius:10px; padding:14px; text-align:center; }
   .flow b { display:block; }
   .flow span { align-self:center; font-size:28px; color:var(--teal); }
+  .versus { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .versus div { border-radius:10px; padding:12px 16px; text-align:center; }
+  .versus b { display:block; font-size:32px; }
   h3 { font-size:15px; margin:14px 0 6px; color:var(--teal); text-transform:uppercase; letter-spacing:.04em; }
 </style>
 </head>
@@ -201,12 +204,20 @@ const pages = {
 
   async "6. Challenges & takeaways"() {
     const w = await get("/api/wrapup");
-    view.innerHTML = `<div class="card"><h2>Challenges faced and solutions applied</h2>${say(w.say)}
-        ${w.challenges.map(([title, problem, fix, sql], i) => `<details><summary>${i + 1}. ${esc(title)}</summary>
-          <p><b>Challenge:</b> ${esc(problem)}</p><p><b>Solution:</b> ${esc(fix)}</p><h3>SQL</h3>${code(sql)}</details>`).join("")}</div>
-      <div class="card"><h2>Key takeaways</h2><ol>${w.takeaways.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>
-      <div class="card"><h2>Recommendations</h2>
-        ${table({columns:["Next step", "Why"], rows:w.next})}</div>`;
+    view.innerHTML = `<div class="card"><h2>Challenges faced and solutions applied</h2>${say(w.say)}</div>
+      ${w.challenges.map((c, i) => `<div class="card"><h2>${i + 1}. ${esc(c.title)}</h2>
+        ${say(c.say)}
+        <h3>${esc(c.label)}</h3>
+        <div class="versus">
+          <div class="bad">Without the fix<b>✗ ${esc(c.wrong)}</b></div>
+          <div class="good">With the fix<b>✓ ${esc(c.right)}</b></div>
+        </div>
+        <details><summary>Show the SQL fix</summary>${code(c.sql)}</details></div>`).join("")}
+      <div class="card"><h2>Key takeaways</h2>
+        ${table({columns:["What we learned", "Example from our project"], rows:w.takeaways})}</div>
+      <div class="card"><h2>Recommendations: what we would add next</h2>
+        ${table({columns:["Add this", "The gap today", "The fix"], rows:w.next})}
+        <p>${esc(w.also)}</p></div>`;
   },
 };
 

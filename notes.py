@@ -193,58 +193,65 @@ CHECKS = {
     "Integrity check": "We ask the database to check itself for damage. It says ok.",
 }
 
-WRAPUP_SAY = ("These are the problems we had to design around, how we solved each one, "
-              "and what we would add next.")
+WRAPUP_SAY = "We had four problems. For each one: what went wrong, and how we fixed it."
 
-# (challenge, what could go wrong, what we did, the SQL)
+# say = read this out. wrong/right = what you would see without and with the fix.
 CHALLENGES = [
-    ("Totals counted twice",
-     "Joining order lines straight to payments repeats rows, so order 1002 would show $170 instead of $85.",
-     "Add up lines and payments separately, then join the two results.",
-     """WITH totals AS (SELECT OrderID, SUM(Quantity * UnitPriceCents) AS TotalCents
+    {"title": "Order totals came out doubled",
+     "say": "Order 1002 has two items and was paid in two parts. When we joined everything at once, "
+            "each item was matched with each payment, so the money was counted twice. "
+            "We fixed it by adding up the items and the payments separately, then comparing them.",
+     "wrong": "$170", "right": "$85", "label": "Total for order 1002",
+     "sql": """WITH totals AS (SELECT OrderID, SUM(Quantity * UnitPriceCents) AS TotalCents
                 FROM OrderItem GROUP BY OrderID),
      paid   AS (SELECT OrderID, SUM(AmountCents) AS PaidCents
                 FROM Payment WHERE Status = 'Captured' GROUP BY OrderID)
 SELECT t.OrderID, t.TotalCents, p.PaidCents
-FROM totals t LEFT JOIN paid p ON p.OrderID = t.OrderID;"""),
-    ("Price changes rewriting history",
-     "If orders read the catalog price, changing it would change past sales.",
-     "Save the sale price on every order line.",
-     """UnitPriceCents INTEGER NOT NULL CHECK (UnitPriceCents > 0)  -- on OrderItem"""),
-    ("Half-finished orders",
-     "A checkout that fails partway could leave an order with no items, or take stock for nothing.",
-     "Run the whole checkout as one transaction with a guarded stock update.",
-     """BEGIN IMMEDIATE;
--- create the order
+FROM totals t LEFT JOIN paid p ON p.OrderID = t.OrderID;"""},
+    {"title": "A new price changed old orders",
+     "say": "The mouse sold for $24, and now it costs $25. If an old order looked up today's price, "
+            "its total would change after the customer had already paid. "
+            "We fixed it by saving the price on each order line at the moment of sale.",
+     "wrong": "$35", "right": "$34", "label": "Total for order 1001",
+     "sql": """-- OrderItem keeps its own copy of the price
+SELECT OrderID, SUM(Quantity * UnitPriceCents) AS TotalCents
+FROM OrderItem
+WHERE OrderID = 1001
+GROUP BY OrderID;"""},
+    {"title": "A failed checkout left junk behind",
+     "say": "Say someone orders 999 mice and we only have 18. The order gets created first, then there "
+            "isn't enough stock, so we would be left with an empty order. "
+            "We fixed it with a transaction: if any step fails, every step is undone.",
+     "wrong": "6 orders", "right": "5 orders", "label": "Orders after the failed attempt",
+     "sql": """BEGIN IMMEDIATE;
+INSERT INTO SalesOrder (CustomerID, OrderDate, Status)
+VALUES (1, '2026-12-08', 'Pending');
 UPDATE Product SET Stock = Stock - 999
-WHERE ProductID = 1 AND Stock >= 999;   -- changes no rows
-ROLLBACK;"""),
-    ("Customers disappearing from reports",
-     "A plain JOIN drops customers who have never ordered.",
-     "Use LEFT JOIN and count the order ID.",
-     """SELECT c.Name, COUNT(o.OrderID) AS Orders
-FROM Customer c LEFT JOIN SalesOrder o ON o.CustomerID = c.CustomerID
-GROUP BY c.CustomerID, c.Name;"""),
-    ("Foreign keys not enforced by default",
-     "SQLite ignores foreign keys unless they are switched on for the connection.",
-     "Turn them on every time the database is opened.",
-     """PRAGMA foreign_keys = ON;"""),
+WHERE ProductID = 1 AND Stock >= 999;   -- changes nothing
+ROLLBACK;                               -- removes the order too"""},
+    {"title": "A customer vanished from the report",
+     "say": "Morgan has an account but has never ordered. A normal JOIN only keeps customers who have "
+            "orders, so Morgan disappeared. We fixed it with a LEFT JOIN, which keeps every customer.",
+     "wrong": "3 customers", "right": "4 customers", "label": "Customers in the report",
+     "sql": """SELECT c.Name, COUNT(o.OrderID) AS Orders
+FROM Customer c
+LEFT JOIN SalesOrder o ON o.CustomerID = c.CustomerID
+GROUP BY c.CustomerID, c.Name;"""},
 ]
 
+# (lesson, example from our project)
 TAKEAWAYS = [
-    "Clear relationships reduce inconsistent data.",
-    "Correct aggregation prevents misleading totals.",
-    "Transactions keep related writes consistent.",
+    ("Store each fact once", "A supplier's phone number is in one row, so it can't disagree with itself."),
+    ("Check your totals", "A query can run without errors and still be wrong, like $170 instead of $85."),
+    ("Save related changes together", "An order, its items and the stock change all happen, or none do."),
 ]
 
-# (recommendation, why)
+# (recommendation, the gap today, what to do)
 NEXT_STEPS = [
-    ("Payment limits", "Nothing yet stops paying more than the order total."),
-    ("Cancellations and stock restoration", "A cancelled order should put its items back in stock."),
-    ("Refunds", "Money returned to a customer needs its own record."),
-    ("DATE columns", "A database with a real date type can reject impossible dates."),
-    ("Access roles", "Not everyone should be able to change prices or delete data."),
-    ("Backups", "Data must be recoverable after a mistake or a failure."),
-    ("Concurrent testing", "We have not tested many people ordering at the same time."),
-    ("Run the SQL Server script", "The companion script is written but has not been run on a server."),
+    ("Limit payments", "Someone could pay $100 on a $34 order.", "Refuse payments above what is owed."),
+    ("Handle cancellations", "Cancelling does not put items back in stock.", "Restock when an order is cancelled."),
+    ("Add logins and roles", "There is nothing to stop anyone changing a price.", "Let only staff change prices."),
+    ("Test with many buyers", "We only tested one order at a time.", "Try many orders at the same moment."),
 ]
+
+ALSO_NEXT = "Also later: refunds, backups, real date columns, and running our SQL Server script."

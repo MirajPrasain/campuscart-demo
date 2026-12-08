@@ -260,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
                            "price": f"{RAISE_PRICE};\n\n{COMPARE_PRICES};", "priceNotes": notes.PRICE})
             elif self.path == "/api/wrapup":
                 self.send({"say": notes.WRAPUP_SAY, "challenges": notes.CHALLENGES, "takeaways": notes.TAKEAWAYS,
-                           "next": notes.NEXT_STEPS})
+                           "next": notes.NEXT_STEPS, "also": notes.ALSO_NEXT})
             elif self.path == "/api/checks":
                 self.send({"say": notes.CHECKS_SAY, "results": run_checks()})
             else:
